@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Planlayap</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Planlayap">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#eef3fb;--card:#fff;--ink:#172447;--soft:#56617d;--line:#c9d5ea;--pen:#2448c9;--hi:#ffe45c;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#10182d;--card:#1a2440;--ink:#eef2ff;--soft:#a9b4d0;--line:#34436b;--pen:#8ea6ff;--hi:#6b5b00;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#10182d;--card:#1a2440;--ink:#eef2ff;--soft:#a9b4d0;--line:#34436b;--pen:#8ea6ff;--hi:#6b5b00;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 ui-rounded,-apple-system,system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding:20px 16px}
+h1{font-size:2rem;margin:0 0 14px}
+h2{font-size:1.15rem;margin:0}
+form,article{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
+label{display:block;font-size:.9rem;color:var(--soft);margin-bottom:10px}
+input{display:block;width:100%;min-width:0;margin-top:4px;padding:10px;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px}
+button{font:inherit;cursor:pointer}
+.ekle{width:100%;padding:12px;border:0;border-radius:10px;background:var(--pen);color:var(--bg);font-weight:700}
+.sil{background:none;border:0;color:var(--soft);padding:10px 0 0;text-decoration:underline}
+.gun{display:flex;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
+.gun input{width:22px;height:22px;margin:0;flex:none}
+.bugun{background:var(--hi);border-radius:6px;font-weight:700}
+.bitti span{text-decoration:line-through;color:var(--soft)}
+p{color:var(--soft);margin:6px 0}
+#uyari{color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<h1>Planlayap</h1>
+<form id="f">
+<label>Ödevin adı<input id="ad" required placeholder="Kitap okuma"></label>
+<label>Toplam miktar (sayfa, soru…)<input id="miktar" type="number" min="1" max="10000" inputmode="numeric" required></label>
+<label>Bitiş tarihi<input id="tarih" type="date" required></label>
+<button class="ekle">Günlere böl</button>
+<p id="uyari" role="alert"></p>
+</form>
+<div id="liste"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const gun=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+let odevler=[];
+try{odevler=JSON.parse(localStorage.getItem('odevler'))||[]}catch(e){}
+function kaydet(){try{localStorage.setItem('odevler',JSON.stringify(odevler))}catch(e){$('uyari').textContent='Telefon bu planı kaydedemedi.'}}
+function el(t,m,c){const e=document.createElement(t);if(m)e.textContent=m;if(c)e.className=c;return e}
+// Kalan işi bugünden bitiş gününe (dahil) eşit böler
+function dagit(o){
+ const bugun=gun(new Date());
+ const yapilan=o.gunler.filter(g=>g.ok);
+ let kalan=o.miktar-yapilan.reduce((t,g)=>t+g.pay,0);
+ const tarihler=[];
+ const d=new Date();
+ while(gun(d)<=o.tarih){if(!yapilan.some(g=>g.t===gun(d)))tarihler.push(gun(d));d.setDate(d.getDate()+1)}
+ if(!tarihler.length&&kalan>0)tarihler.push(bugun);
+ const yeni=[];
+ tarihler.forEach((t,i)=>{const pay=Math.ceil(kalan/(tarihler.length-i));if(pay>0){yeni.push({t,pay,ok:false});kalan-=pay}});
+ o.gunler=yapilan.concat(yeni).sort((a,b)=>a.t.localeCompare(b.t));
+}
+function ciz(){
+ const l=$('liste');l.textContent='';
+ if(!odevler.length)l.append(el('p','Henüz ödev yok. Yukarıya ilk ödevini yaz.'));
+ odevler.forEach((o,i)=>{
+  dagit(o);
+  const a=el('article');a.append(el('h2',o.ad));
+  const biten=o.gunler.filter(g=>g.ok).reduce((t,g)=>t+g.pay,0);
+  a.append(el('p',biten+' / '+o.miktar+' tamamlandı'));
+  o.gunler.forEach(g=>{
+   const s=el('label','','gun'+(g.ok?' bitti':g.t===gun(new Date())?' bugun':''));
+   const k=el('input');k.type='checkbox';k.checked=g.ok;
+   k.onchange=()=>{g.ok=k.checked;dagit(o);kaydet();ciz()};
+   const [y,ay,gn]=g.t.split('-');
+   s.append(k,el('span',new Date(y,ay-1,gn).toLocaleDateString('tr-TR',{day:'numeric',month:'long',weekday:'short'})+': '+g.pay));
+   a.append(s);
+  });
+  const sil=el('button','Ödevi sil','sil');
+  sil.onclick=()=>{if(sil.dataset.emin){odevler.splice(i,1);kaydet();ciz()}else{sil.dataset.emin=1;sil.textContent='Silmek için tekrar dokun'}};
+  a.append(sil);l.append(a);
+ });
+}
+$('tarih').min=gun(new Date());
+$('f').onsubmit=e=>{
+ e.preventDefault();$('uyari').textContent='';
+ if($('tarih').value<gun(new Date())){$('uyari').textContent='Bitiş tarihi bugün veya sonrası olmalı.';return}
+ odevler.push({ad:$('ad').value,miktar:Math.round(+$('miktar').value),tarih:$('tarih').value,gunler:[]});
+ kaydet();e.target.reset();ciz();
+};
+ciz();
+</script>
+</body>
+</html>
